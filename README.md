@@ -6,6 +6,10 @@ day, using local time. You can change either time in one step.
 
 > **No sheeps were harmed in the process!**
 
+### [Try the full-page Bedtime Guardian site →](https://sites.google.com/view/bedtime-guardian/full-page-embed)
+
+<https://sites.google.com/view/bedtime-guardian/full-page-embed>
+
 ![Bedtime Guardian preview with the enlarged sheep hopping from the F](screenshots/preview_sheep.png)
 
 At the top of the leap, still balanced in the middle of the card:
