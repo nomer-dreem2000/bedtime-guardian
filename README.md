@@ -2,12 +2,7 @@
 
 A small, separate Windows project that by default gives you a **9:55 PM
 warning** and then **automatically shuts down the laptop at 10:00 PM**, every
-day, using local time. You can change either time in one step. The chess
-project is untouched.
-
-The interactive fidget preview, with the enlarged sheep centred in the open sky
-between the warning message and the “Fidget as long as you like” line, aligned
-horizontally with its “F”:
+day, using local time. You can change either time in one step.
 
 ![Bedtime Guardian preview with the enlarged sheep hopping from the F](screenshots/preview_sheep.png)
 
