@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Literal, Protocol
 
 APP_NAME = "Bedtime Guardian"
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 TASK_NAME = "Bedtime Guardian"
 DEFAULT_WARNING_TIME = datetime_time(21, 55)
 DEFAULT_SHUTDOWN_TIME = datetime_time(22, 0)

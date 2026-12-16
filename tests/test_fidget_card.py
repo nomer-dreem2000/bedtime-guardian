@@ -112,24 +112,16 @@ class FidgetCardRenderingTests(unittest.TestCase):
     def test_sheep_strip_sits_between_countdown_and_close_button(self) -> None:
         warning_rect = fc._sheep_rect(sample_content())
         preview_rect = fc._sheep_rect(preview_content())
-        self.assertIsNotNone(warning_rect)
-        self.assertIsNotNone(preview_rect)
-        assert warning_rect is not None and preview_rect is not None
-        self.assertGreater(warning_rect[2] - warning_rect[0], 90.0)
-        self.assertGreater(preview_rect[2] - preview_rect[0], 150.0)
-        # Both the real warning card and the interactive preview are enlarged.
+        # The preview and the real warning use the exact same sheep stage.
+        self.assertEqual(warning_rect, preview_rect)
+        self.assertEqual(fc._sheep_rect(), preview_rect)
+        self.assertAlmostEqual(warning_rect[2] - warning_rect[0], 349.0, places=3)
         self.assertAlmostEqual(
-            warning_rect[3] - warning_rect[1],
-            fc.SHEEP_ENLARGED_HEIGHT,
-            places=3,
+            warning_rect[3] - warning_rect[1], fc.SHEEP_ENLARGED_HEIGHT, places=3
         )
-        self.assertAlmostEqual(
-            preview_rect[3] - preview_rect[1],
-            fc.SHEEP_ENLARGED_HEIGHT,
-            places=3,
+        self.assertEqual(
+            fc.SHEEP_DISCLAIMER, "No sheeps were harmed in the process!"
         )
-        self.assertGreater(warning_rect[0], preview_rect[0] + 100.0)
-        self.assertLess(preview_rect[1], warning_rect[1])
         # The preview strip starts at the first letter (the F in "Fidget").
         self.assertLessEqual(preview_rect[0], fc.PADDING_X + 15.0)
         self.assertGreater(preview_rect[3] - preview_rect[1], 60.0)

@@ -43,11 +43,10 @@ SHEEP_FRAME_MS = 40
 PERSISTENT_PREVIEW_COUNTDOWN = "Fidget as long as you like"
 SHEEP_STRIP_LEFT = 20.0
 SHEEP_ENLARGED_HEIGHT = 70.0
-SHEEP_STRIP_BOTTOM = 314.0
-# The warning card uses the same enlarged 70-unit stage as the preview, just
-# moved into the compact gap beside the countdown.
-SHEEP_COMPACT_TOP = SHEEP_STRIP_BOTTOM - SHEEP_ENLARGED_HEIGHT
-SHEEP_MIN_WIDTH = 76.0
+SHEEP_STAGE_RIGHT = 369.0
+SHEEP_STAGE_TOP = 182.83333333333331
+SHEEP_STAGE_BOTTOM = SHEEP_STAGE_TOP + SHEEP_ENLARGED_HEIGHT
+SHEEP_DISCLAIMER = "No sheeps were harmed in the process!"
 
 # A cool night-sky palette: violet fades into icy blue across the card.
 VIOLET = (189, 147, 255)
@@ -522,59 +521,19 @@ def _cached_layout(content: CardContent) -> dict[str, tuple[int, int, int, int] 
     return _pill_layout(ImageDraw.Draw(probe), content)
 
 
-@functools.lru_cache(maxsize=64)
 def _sheep_rect(
-    content: CardContent,
-) -> tuple[float, float, float, float] | None:
-    """Return the sheep stage for this card variant.
+    content: CardContent | None = None,
+) -> tuple[float, float, float, float]:
+    """Return the one shared sheep stage.
 
-    The roomy persistent preview aligns the enlarged stage with the first F
-    horizontally, then centres it vertically in the open sky between the
-    message text above and the top of the F glyph below. Compact warnings and
-    timed previews use only the free gap after the countdown so its text and
-    numbers stay fully readable.
+    Every card uses this exact same 349 x 70 design-unit rectangle at the exact
+    same place above the footer.  The preview and the real warning therefore
+    produce identical sheep animation frames, with no squeeze or path change.
+    The rectangle is the preview's original geometry: aligned above the F and
+    vertically centred between the message and footer top.
     """
 
-    layout = _cached_layout(content)
-    button_lefts = [rect[0] for rect in layout.values() if rect is not None]
-    if not button_lefts:
-        return None
-    button_left = min(button_lefts)
-    right = button_left - 13.0
-    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    if content.countdown == PERSISTENT_PREVIEW_COUNTDOWN:
-        left = SHEEP_STRIP_LEFT
-        body_box = probe.multiline_textbbox(
-            (PADDING_X * SCALE, 108 * SCALE),
-            content.body,
-            font=_font("segoeui.ttf", 13.2),
-            spacing=5 * SCALE,
-        )
-        message_bottom = body_box[3] / SCALE
-        countdown_font = _font("seguisb.ttf", 12.4)
-        anchor_x = (PADDING_X + 15.0) * SCALE
-        footer_center_y = (CARD_HEIGHT - 22 - 40 + 20) * SCALE
-        glyph_box = probe.textbbox(
-            (anchor_x, footer_center_y),
-            content.countdown[0],
-            font=countdown_font,
-            anchor="lm",
-        )
-        glyph_top = glyph_box[1] / SCALE
-        middle = (message_bottom + glyph_top) / 2.0
-        top = middle - SHEEP_ENLARGED_HEIGHT / 2.0
-        bottom = middle + SHEEP_ENLARGED_HEIGHT / 2.0
-    else:
-        text_width = (
-            probe.textlength(content.countdown, font=_font("seguisb.ttf", 12.4))
-            / SCALE
-        )
-        left = PADDING_X + 15.0 + text_width + 13.0
-        top = SHEEP_COMPACT_TOP
-        bottom = SHEEP_STRIP_BOTTOM
-    if right - left < SHEEP_MIN_WIDTH:
-        return None
-    return (left, top, right, bottom)
+    return (SHEEP_STRIP_LEFT, SHEEP_STAGE_TOP, SHEEP_STAGE_RIGHT, SHEEP_STAGE_BOTTOM)
 
 
 def _render_sheep_layer(
@@ -1144,6 +1103,21 @@ def _ui_layer(
         font=countdown_font,
         fill=content.accent + (255,),
         anchor="lm",
+    )
+    # Tiny sleep-clinic footnote, centred in the bottom margin.
+    disclaimer_font = _font("seguisb.ttf", 7.5)
+    disclaimer_tracking = 0.35 * SCALE
+    disclaimer_width = (
+        draw.textlength(SHEEP_DISCLAIMER, font=disclaimer_font)
+        + disclaimer_tracking * (len(SHEEP_DISCLAIMER) - 1)
+    )
+    _draw_tracked_text(
+        draw,
+        ((CARD_WIDTH * SCALE - disclaimer_width) / 2.0, 322 * SCALE),
+        SHEEP_DISCLAIMER,
+        disclaimer_font,
+        (206, 219, 251, 152),
+        disclaimer_tracking,
     )
     return ui
 

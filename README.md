@@ -4,13 +4,15 @@ A small, separate Windows project that by default gives you a **9:55 PM
 warning** and then **automatically shuts down the laptop at 10:00 PM**, every
 day, using local time. You can change either time in one step.
 
+> **No sheeps were harmed in the process!**
+
 ![Bedtime Guardian preview with the enlarged sheep hopping from the F](screenshots/preview_sheep.png)
 
 At the top of the leap, still balanced in the middle of the card:
 
 ![Sheep leaping over the fence above the footer text](screenshots/preview_sheep_jump.png)
 
-The real 9:55 PM warning — the same **enlarged sheep** lives in the gap beside the countdown so the time stays readable:
+The real 9:55 PM warning — the **exact same sheep stage and animation** as the preview, above the footer:
 
 ![Bedtime warning card with the pointer glow following the mouse](screenshots/bedtime_warning.png)
 
@@ -46,21 +48,21 @@ apps. The native toast is kept in Notification Center as a second reminder.
   the header label and the 10:00 PM clock. Fifteen small four-point stars in
   pastel lavender, icy blue and faint moonlight gold twinkle gently in the open
   field as the countdown/hover frames refresh.
-- **Counting-sheep loop:** the fluffy white sheep is enlarged about 1.46x on
-  **both** the interactive preview and the real warning card. In the preview,
-  its stage starts at the **F** in “Fidget as long as
+- **Counting-sheep loop:** the fluffy white sheep is enlarged about 1.46x and
+  uses the **identical 349 x 70 stage, frames, timing, path, fence, grass and
+  flowers** on both the interactive preview and the real warning card. Its
+  stage starts at the **F** in “Fidget as long as
   you like” and runs right to just before **Close**. Vertically it sits in the
   middle of the open space between the warning message above and the top of the
   F glyph below, with equal breathing room on both sides, so it never covers
   the lettering. It trots right across a strip of mint-green midnight grass
   with tiny moonlit flowers, leaps over a glowing lavender fence, lands near
   the button, fades, and repeats every 2.4 seconds.
-  On the real warning card and the short timed preview, the same enlarged
-  70-unit-high stage sits in the compact free gap after the countdown so
-  the time left stays fully readable.
   The animation lives on a transparent RGBA strip, runs at about 25 fps while
   the card is open, and updates only that small strip rather than redrawing
   the whole card.
+- **Sleep-clinic disclaimer:** a tiny footnote in the bottom margin of every
+  card reads **“No sheeps were harmed in the process!”**
 - **Smooth corners:** the card has a 27-unit corner radius drawn through a 3x
   supersampled antialiased mask. It is rendered at the real Windows pixel size
   (for example 645 x 420 at 125% scaling) instead of being stretched by the OS,
