@@ -53,12 +53,12 @@ if (-not (Test-Path -LiteralPath $pythonw -PathType Leaf)) {
     $pythonw = $python
 }
 
-& $python -c "from PIL import Image, ImageTk" 2>$null
+& $python -c "from PIL import Image, ImageTk; from zoneinfo import ZoneInfo; ZoneInfo('America/New_York')" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Installing the Pillow UI dependency..."
-    & $python -m pip install --disable-pip-version-check --quiet "Pillow>=10.0.0"
+    Write-Host "Installing the Pillow and timezone dependencies..."
+    & $python -m pip install --disable-pip-version-check --quiet -r (Join-Path $projectDir "requirements.txt")
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not install Pillow. Run: `"$python`" -m pip install Pillow"
+        throw "Could not install dependencies. Run: `"$python`" -m pip install -r `"$projectDir\requirements.txt`""
     }
 }
 

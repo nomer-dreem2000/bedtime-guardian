@@ -208,6 +208,38 @@ class ScheduleConfigTests(unittest.TestCase):
             schedule = bg.load_schedule(Path(directory))
             self.assertEqual(schedule.warning_time, datetime_time(21, 55))
             self.assertEqual(schedule.shutdown_time, datetime_time(22, 0))
+            self.assertEqual(bg.load_config(Path(directory)).timezone, "local")
+
+    def test_normalize_timezone_accepts_utc_offsets_and_iana_names(self) -> None:
+        self.assertEqual(bg.normalize_timezone("local"), "local")
+        self.assertEqual(bg.normalize_timezone("utc"), "UTC")
+        self.assertEqual(bg.normalize_timezone("UTC+0"), "UTC")
+        self.assertEqual(bg.normalize_timezone("UTC+5"), "UTC+05:00")
+        self.assertEqual(bg.normalize_timezone("UTC+05:30"), "UTC+05:30")
+        self.assertEqual(bg.normalize_timezone("GMT-4"), "UTC-04:00")
+        self.assertEqual(bg.normalize_timezone("Asia/Shanghai"), "Asia/Shanghai")
+        self.assertEqual(bg.normalize_timezone("America/New_York"), "America/New_York")
+        for bad in ("", "Mars/Olympus", "UTC+25:00", "UTC+05:99"):
+            with self.assertRaises(ValueError):
+                bg.normalize_timezone(bad)
+
+    def test_named_timezone_keeps_its_dst_rules(self) -> None:
+        self.assertEqual(bg.local_now("UTC").utcoffset(), timedelta(0))
+        self.assertEqual(
+            bg.local_now("UTC+05:30").utcoffset(), timedelta(hours=5, minutes=30)
+        )
+        self.assertEqual(
+            bg.local_now("UTC-04:00").utcoffset(), timedelta(hours=-4)
+        )
+        eastern = bg.timezone_info("America/New_York")
+        self.assertEqual(
+            datetime(2026, 1, 15, 12, tzinfo=eastern).utcoffset(),
+            timedelta(hours=-5),
+        )
+        self.assertEqual(
+            datetime(2026, 7, 15, 12, tzinfo=eastern).utcoffset(),
+            timedelta(hours=-4),
+        )
 
     def test_save_and_load_custom_schedule(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -230,6 +262,49 @@ class ScheduleConfigTests(unittest.TestCase):
                 schedule = bg.load_schedule(data_dir)
             self.assertEqual(schedule.warning_time, datetime_time(21, 55))
             self.assertEqual(schedule.shutdown_time, datetime_time(22, 0))
+
+    def test_invalid_timezone_falls_back_to_local_without_losing_times(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory)
+            bg.config_path(data_dir).write_text(
+                '{"warning_time": "21:20", "shutdown_time": "22:40", '
+                '"timezone": "Mars/Olympus"}',
+                encoding="utf-8",
+            )
+            with self.assertLogs(bg.logger, level="WARNING"):
+                config = bg.load_config(data_dir)
+            self.assertEqual(config.timezone, "local")
+            self.assertEqual(config.schedule.warning_time, datetime_time(21, 20))
+            self.assertEqual(config.schedule.shutdown_time, datetime_time(22, 40))
+
+    def test_saving_times_preserves_the_saved_timezone(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory)
+            spec, _ = bg.save_timezone(data_dir, "UTC+05:30")
+            self.assertEqual(spec, "UTC+05:30")
+            bg.save_schedule(
+                data_dir, bg.Schedule(datetime_time(21, 20), datetime_time(22, 40))
+            )
+            config = bg.load_config(data_dir)
+            self.assertEqual(config.timezone, "UTC+05:30")
+            self.assertEqual(config.schedule.warning_time, datetime_time(21, 20))
+
+    def test_set_timezone_cli_saves_zone_and_clears_old_day_state(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory)
+            bg.StateStore(data_dir / "state.json").save(
+                bg.DailyState(warning_day="2026-12-16")
+            )
+            with patch.dict(
+                os.environ, {"BEDTIME_GUARDIAN_DATA_DIR": str(data_dir)}
+            ):
+                self.assertEqual(bg.main(["--set-timezone", "UTC+05:30"]), 0)
+                self.assertEqual(bg.main(["--set-schedule", "21:20", "22:40"]), 0)
+            config = bg.load_config(data_dir)
+            self.assertEqual(config.timezone, "UTC+05:30")
+            self.assertEqual(config.schedule.warning_time, datetime_time(21, 20))
+            self.assertEqual(config.schedule.shutdown_time, datetime_time(22, 40))
+            self.assertFalse((data_dir / "state.json").exists())
 
     def test_set_schedule_cli_saves_times_and_clears_old_day_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -25,9 +25,9 @@ Clicking the dot field sends out a ripple:
 The installer registers a per-user Windows task named **Bedtime Guardian**.
 It starts automatically whenever that Windows user signs in, needs no
 administrator password, and uses only the Python standard library for
-scheduling. The animated fidget card uses Pillow, which the installer installs
-automatically if needed. See [INSTALL.md](INSTALL.md) for the short setup
-guide.
+scheduling. The animated fidget card uses Pillow and named timezones use
+`tzdata`; the installer installs both automatically if needed. See
+[INSTALL.md](INSTALL.md) for the short setup guide.
 
 | Default local time | What happens |
 | --- | --- |
@@ -115,6 +115,39 @@ The warning and shutdown need to be on the same local calendar day, with the
 warning earlier. With no saved config the defaults are **21:55** and **22:00**.
 `--status` shows the currently saved times.
 
+## Set your timezone
+
+By default (`local`) the times follow this computer's Windows timezone. You can
+set any timezone from the command prompt, and the warning/shutdown times are
+then interpreted on that timezone's clock. Double-click
+[Set_Timezone.bat](Set_Timezone.bat) for a friendly prompt and automatic task
+restart, or use the CLI directly:
+
+```powershell
+# Follow this computer's timezone (the original default)
+python .\bedtime_guardian.py --set-timezone local
+
+# Use UTC
+python .\bedtime_guardian.py --set-timezone UTC
+
+# Use a fixed UTC offset (never observes daylight saving)
+python .\bedtime_guardian.py --set-timezone UTC+05:30
+python .\bedtime_guardian.py --set-timezone UTC-08:00
+
+# Use an IANA timezone (follows that region's daylight-saving rules)
+python .\bedtime_guardian.py --set-timezone Asia/Shanghai
+python .\bedtime_guardian.py --set-timezone America/New_York
+python .\bedtime_guardian.py --set-timezone Europe/London
+```
+
+`local`, `UTC` (or `Z` / `GMT`), fixed offsets like `UTC+5`, `UTC+05:30`,
+`GMT-4`, and IANA names like `Asia/Shanghai`, `America/New_York`,
+`Europe/London` or `Australia/Sydney` are accepted. `--set-timezone` saves the
+choice to `%LOCALAPPDATA%\BedtimeGuardian\config.json` and clears today's old
+schedule state. Restart the task to apply it, or let the batch/`Set_Timezone.bat`
+script restart it for you. `--status` prints the configured timezone, the
+current time with its UTC offset, and the next events in that timezone.
+
 ## Good to know
 
 - **You chose automatic shutdown at 10:00 PM.** The shutdown is forced; apps
@@ -194,8 +227,8 @@ To install again (or install from a copied `bedtime_guardian` folder), run
 [Install_Bedtime_Guardian.bat](Install_Bedtime_Guardian.bat). The installer:
 
 1. finds the installed `python.exe` / `pythonw.exe`;
-2. checks for Pillow and installs it with pip only if the UI dependency is
-   missing;
+2. checks for Pillow and timezone data (`tzdata`) and installs the requirements
+   with pip only if either is missing;
 3. registers the per-user task `Bedtime Guardian` with an **At log on** trigger
    for the current user;
 4. configures it to restart up to 999 times, one minute apart, if the process
@@ -217,11 +250,12 @@ the installer again from the new location.
 | --- | --- |
 | [`bedtime_guardian.py`](bedtime_guardian.py) | Scheduler, local clock rules, daily state, shutdown integration, and CLI. |
 | [`fidget_card.py`](fidget_card.py) | Pillow-drawn HD card, pointer glow, fidget button grid, ripples, rounded mask, and DPI-aware Tk window. |
-| [`requirements.txt`](requirements.txt) | The one UI dependency: `Pillow>=10.0.0`. |
+| [`requirements.txt`](requirements.txt) | UI/timezone dependencies: `Pillow>=10.0.0` and `tzdata>=2024.1`. |
 | [`notify.ps1`](notify.ps1) | Builds and posts the native Windows toast. |
 | [`install.ps1`](install.ps1) / [`uninstall.ps1`](uninstall.ps1) | Register/start or stop/remove the per-user scheduled task. |
 | [`Install_Bedtime_Guardian.bat`](Install_Bedtime_Guardian.bat) / [`Uninstall_Bedtime_Guardian.bat`](Uninstall_Bedtime_Guardian.bat) | Double-click wrappers for the two scripts above. |
 | [`Set_Schedule.ps1`](Set_Schedule.ps1) / [`Set_Schedule.bat`](Set_Schedule.bat) | Prompt for new daily warning/shutdown times, validate them, save the config, and restart the task. |
+| [`Set_Timezone.ps1`](Set_Timezone.ps1) / [`Set_Timezone.bat`](Set_Timezone.bat) | Prompt for a timezone (local, UTC, fixed offset, or IANA name), save it, and restart the task. |
 | [`INSTALL.md`](INSTALL.md) | Short step-by-step installation guide for a fresh copy or extracted release. |
 | [`Launch_Preview.bat`](Launch_Preview.bat) | Launches the interactive fidget preview and leaves it open until closed. |
 | [`Test_Notification.ps1`](Test_Notification.ps1) / [`Preview_Test.bat`](Preview_Test.bat) | Harmless 20-second preview; `-StayOpen` launches the persistent interactive preview. |
@@ -230,9 +264,10 @@ the installer again from the new location.
 
 ### Runtime files (outside the project)
 
-- `%LOCALAPPDATA%\BedtimeGuardian\config.json` — optional saved schedule
-  (`warning_time` and `shutdown_time` in 24-hour `HH:MM`). Created by
-  `Set_Schedule.bat` or `--set-schedule`.
+- `%LOCALAPPDATA%\BedtimeGuardian\config.json` — optional saved schedule and
+  timezone (`warning_time`, `shutdown_time` in 24-hour `HH:MM`, and
+  `timezone`, default `local`). Created by `Set_Schedule.bat`,
+  `Set_Timezone.bat`, or their CLI equivalents.
 - `%LOCALAPPDATA%\BedtimeGuardian\bedtime_guardian.log` — timestamped event
   and error log (rotated at 1 MB, up to three backups).
 - `%LOCALAPPDATA%\BedtimeGuardian\state.json` — today's `warning_day` and
@@ -242,11 +277,13 @@ the installer again from the new location.
 
 ## How the timing is made reliable
 
-- The core schedule is a pair of **local wall-clock times** (default 21:55 and
-  22:00, or your saved `config.json` values).
-  Each loop reads the current local date/time and compares it with today's
-  aware event datetimes; it does not rely on elapsed sleep duration alone, so
-  clock changes and resume from sleep are re-evaluated against the real clock.
+- The core schedule is a pair of **wall-clock times** (default 21:55 and 22:00,
+  or your saved `config.json` values) evaluated in the configured timezone.
+  Each loop reads the current time in that timezone and compares it with
+  today's aware event datetimes; it does not rely on elapsed sleep duration
+  alone, so clock changes and resume from sleep are re-evaluated against the
+  real clock. IANA zones follow their own daylight-saving rules; fixed UTC
+  offsets stay fixed.
 - `seconds_until_next_check()` sleeps at most until the next event and never
   more than 30 seconds, so a moved clock is picked up quickly. In normal
   operation at 22:00 it wakes directly on the target time.
@@ -268,7 +305,7 @@ From the `bedtime_guardian` folder:
 python -m unittest discover -s tests -v
 ```
 
-The 49 tests cover exact boundary times, one warning/shutdown per day, a fresh
+The 54 tests cover exact boundary times, one warning/shutdown per day, a fresh
 start after 10 PM, short sleep/resume behavior, late login, failed shutdown
 notification, corrupt state, DST wall-clock dates, poll delays, state
 round-tripping, and the exact Windows shutdown command/arguments. The UI tests
@@ -280,4 +317,6 @@ twinkling star field, the crescent moon, the transparent looping sheep-over-
 fence animation and its footer placement, and the launch-preview
 command-line switch. Config tests cover parsing, validation, saving/loading
 custom times, invalid-config fallback, the CLI setter, and dynamic card labels.
-Shutdown is mocked in tests; the tests never shut down the laptop.
+Timezone tests cover UTC, fixed offsets, IANA names, daylight-saving rules,
+invalid-zone fallback, and saving a zone without losing custom times. Shutdown
+is mocked in tests; the tests never shut down the laptop.

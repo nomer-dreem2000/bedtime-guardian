@@ -2,7 +2,8 @@
 
 Bedtime Guardian shows a friendly on-screen bedtime warning, then automatically
 shuts down Windows at the time you choose. By default it warns at **9:55 PM**
-and shuts down at **10:00 PM**, every day, in your local time.
+and shuts down at **10:00 PM**, every day. You can change both the times and
+the timezone (local, UTC, a fixed UTC offset, or an IANA timezone name).
 
 ![Bedtime Guardian preview](screenshots/preview_sheep_jump.png)
 
@@ -14,7 +15,8 @@ and shuts down at **10:00 PM**, every day, in your local time.
 | Python 3.10 or newer | The standard python.org installer is fine. Tick **Add python.exe to PATH** when installing Python. |
 | PowerShell 5.1 | Already included with Windows. |
 | [Pillow](https://python-pillow.org/) 10+ | Used to draw the animated card. The installer installs it automatically with pip if it is missing. |
-| Internet | Needed only for the first setup if Pillow is not installed yet. After that, everything is local. |
+| `tzdata` 2024.1+ | Provides IANA timezone names such as `Asia/Shanghai` and `America/New_York`. The installer installs it automatically if missing. |
+| Internet | Needed only for the first setup if Pillow or `tzdata` is missing. After that, everything is local. |
 
 No administrator password is needed. The scheduled task runs as your normal
 Windows user and only while you are signed in.
@@ -26,7 +28,8 @@ Windows user and only while you are signed in.
 2. Double-click **`Install_Bedtime_Guardian.bat`**.
 3. Wait for the window to say **“Installed and running.”** The installer:
    - finds your installed `python.exe` / `pythonw.exe`;
-   - checks for Pillow and installs it with pip only if needed;
+   - checks for Pillow and timezone data (`tzdata`) and installs the
+     requirements with pip only if needed;
    - registers a per-user Windows scheduled task named **Bedtime Guardian**
      that starts when you sign in;
    - enables restart-on-failure (up to 999 attempts, one minute apart), battery
@@ -63,6 +66,37 @@ From a terminal you can also run:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Set_Schedule.ps1 21:30 22:15
 ```
+
+## Set your timezone
+
+By default the schedule follows this computer's Windows timezone (`local`). To
+use another clock, double-click **`Set_Timezone.bat`** and enter a timezone at
+the prompt. It saves the value, clears today's old state, and restarts the task.
+
+You can also set it straight from the command prompt:
+
+```powershell
+# Follow this computer's timezone (default)
+python .\bedtime_guardian.py --set-timezone local
+
+# UTC, or any fixed UTC offset
+python .\bedtime_guardian.py --set-timezone UTC
+python .\bedtime_guardian.py --set-timezone UTC+05:30
+python .\bedtime_guardian.py --set-timezone UTC-08:00
+
+# Named IANA timezones follow their own daylight-saving rules
+python .\bedtime_guardian.py --set-timezone Asia/Shanghai
+python .\bedtime_guardian.py --set-timezone America/New_York
+python .\bedtime_guardian.py --set-timezone Europe/London
+```
+
+`UTC`, `Z`, `GMT`, offsets like `UTC+5`, `UTC+05:30`, `GMT-4`, and IANA names
+like `Australia/Sydney` are accepted. The warning and shutdown times are
+interpreted on that timezone's clock. `--set-timezone` saves the choice and
+clears today's old state; restart the task to apply it, or let
+`Set_Timezone.bat` restart it for you. Use
+`python .\bedtime_guardian.py --status` to see the configured timezone, the
+current time with its UTC offset, and the next events.
 
 ## What happens each day
 
@@ -111,6 +145,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Test_Notification.ps1 -Sta
 - **Change times:** double-click `Set_Schedule.bat` (or run
   `python .\bedtime_guardian.py --set-schedule 21:30 22:15` and restart the
   task yourself).
+- **Change timezone:** double-click `Set_Timezone.bat` (or run
+  `python .\bedtime_guardian.py --set-timezone America/New_York` and restart
+  the task yourself).
 - **Uninstall:** double-click `Uninstall_Bedtime_Guardian.bat`. This removes the
   scheduled task. Logs and settings stay in
   `%LOCALAPPDATA%\BedtimeGuardian`; to remove those too run
@@ -130,9 +167,10 @@ The app uses no online account and sends no data anywhere.
 | `fidget_card.py` | The animated fidget card, stars, moon, sheep, fence, grass. |
 | `install.ps1` / `uninstall.ps1` | Task registration and removal. |
 | `Set_Schedule.ps1` / `Set_Schedule.bat` | Friendly schedule changer. |
+| `Set_Timezone.ps1` / `Set_Timezone.bat` | Friendly timezone changer (local, UTC offset, or IANA name). |
 | `Test_Notification.ps1` / `Launch_Preview.bat` | Harmless previews. |
 | `tests/` | Automated offline tests (shutdown is mocked). |
-| `%LOCALAPPDATA%\BedtimeGuardian\config.json` | Saved warning and shutdown times. |
+| `%LOCALAPPDATA%\BedtimeGuardian\config.json` | Saved warning/shutdown times and timezone. |
 | `%LOCALAPPDATA%\BedtimeGuardian\bedtime_guardian.log` | Timestamped log of scheduler starts and actions. |
 | `%LOCALAPPDATA%\BedtimeGuardian\state.json` | Today's warning/shutdown markers, preventing duplicates. |
 
@@ -153,6 +191,11 @@ The app uses no online account and sends no data anywhere.
 - **Task did not restart after changing times.** Run
   `Install_Bedtime_Guardian.bat` again; it replaces and starts the task without
   touching your saved `config.json`.
+- **The schedule fires at the wrong hour.** Run
+  `python .\bedtime_guardian.py --status` and check the **Timezone** row. Use
+  `Set_Timezone.bat` (or `--set-timezone`) to choose `local`, `UTC`, a fixed
+  offset like `UTC+05:30`, or an IANA name like `America/New_York`, then let it
+  restart the task.
 - **A downloaded script is blocked or execution policy complains.** Use the
   `.bat` files (they pass `-ExecutionPolicy Bypass` for this one process only),
   or right-click the ZIP → Properties → Unblock before extracting.

@@ -15,18 +15,20 @@ import json
 import logging
 import math
 import os
+import re
 import subprocess
 import sys
 import time
 from ctypes import wintypes
-from dataclasses import dataclass
-from datetime import datetime, time as datetime_time, timedelta
+from dataclasses import dataclass, field
+from datetime import datetime, time as datetime_time, timedelta, timezone, tzinfo
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Callable, Literal, Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 APP_NAME = "Bedtime Guardian"
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 TASK_NAME = "Bedtime Guardian"
 DEFAULT_WARNING_TIME = datetime_time(21, 55)
 DEFAULT_SHUTDOWN_TIME = datetime_time(22, 0)
@@ -34,6 +36,8 @@ DEFAULT_CATCH_UP_WINDOW = timedelta(minutes=10)
 MAX_POLL_SECONDS = 30.0
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MUTEX_NAME = r"Local\BedtimeGuardian.Daemon"
+DEFAULT_TIMEZONE = "local"
+_FIXED_TIMEZONE = re.compile(r"^(?:(?:UTC|GMT)\s*)?([+-])(\d{1,2})(?::?(\d{2}))?$", re.IGNORECASE)
 
 logger = logging.getLogger("bedtime_guardian")
 
@@ -84,38 +88,138 @@ def config_path(data_dir: Path | None = None) -> Path:
     return (data_dir or default_data_dir()) / "config.json"
 
 
-def load_schedule(data_dir: Path | None = None) -> Schedule:
-    """Read the saved daily times, falling back to 21:55 / 22:00."""
+def normalize_timezone(value: str) -> str:
+    """Validate a timezone selection and return its saved form.
+
+    Accepted values:
+    - ``local``: follow this computer's Windows timezone (the original default)
+    - ``UTC`` (also Z / GMT): zero offset
+    - fixed offsets such as ``UTC+05:30``, ``UTC-08:00``, ``UTC+5``, ``GMT-4``
+    - any IANA zone name such as ``Asia/Shanghai``, ``America/New_York``,
+      ``Europe/London``, or ``Australia/Sydney``
+    """
+
+    raw = str(value).strip()
+    if not raw:
+        raise ValueError(
+            "timezone cannot be empty; use local, UTC, UTC+05:30, or an IANA name"
+        )
+    lowered = raw.lower()
+    if lowered == "local":
+        return "local"
+    if lowered in ("utc", "z", "gmt"):
+        return "UTC"
+
+    match = _FIXED_TIMEZONE.fullmatch(raw)
+    if match:
+        sign = 1 if match.group(1) == "+" else -1
+        hours = int(match.group(2))
+        minutes = int(match.group(3) or 0)
+        if hours > 23 or minutes > 59:
+            raise ValueError(f"invalid UTC offset {value!r}; use UTC+05:30 or UTC-08:00")
+        total_minutes = sign * (hours * 60 + minutes)
+        if total_minutes == 0:
+            return "UTC"
+        sign_text = "+" if total_minutes > 0 else "-"
+        absolute = abs(total_minutes)
+        return f"UTC{sign_text}{absolute // 60:02d}:{absolute % 60:02d}"
+
+    try:
+        return ZoneInfo(raw).key
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError(
+            f"unknown timezone {value!r}. Use local, UTC, UTC+05:30, "
+            "Asia/Shanghai, America/New_York, Europe/London, and so on"
+        )
+
+
+def timezone_info(value: str) -> tzinfo:
+    """Return a tzinfo for a normalized timezone (or local/online name)."""
+
+    spec = normalize_timezone(value)
+    if spec == "local":
+        return datetime.now().astimezone().tzinfo or timezone.utc
+    if spec == "UTC":
+        return timezone.utc
+    if spec.startswith("UTC+") or spec.startswith("UTC-"):
+        sign = 1 if spec[3] == "+" else -1
+        hours, minutes = (int(part) for part in spec[4:].split(":"))
+        return timezone(
+            sign * timedelta(hours=hours, minutes=minutes), name=spec
+        )
+    return ZoneInfo(spec)
+
+
+def local_now(timezone_spec: str = "local") -> datetime:
+    """Current time in the configured timezone.
+
+    ``local`` keeps using Windows' local timezone with the system's daylight
+    saving rules. Named timezones keep their own DST rules; fixed UTC offsets
+    never change with DST.
+    """
+
+    if timezone_spec == "local":
+        return datetime.now().astimezone()
+    return datetime.now(timezone_info(timezone_spec))
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    schedule: Schedule = field(default_factory=Schedule)
+    timezone: str = DEFAULT_TIMEZONE
+
+
+def load_config(data_dir: Path | None = None) -> AppConfig:
+    """Read saved times/timezone, falling back to safe defaults."""
 
     path = config_path(data_dir)
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return Schedule()
+        return AppConfig()
     except (OSError, ValueError, TypeError) as error:
-        logger.warning("Could not read schedule config %s: %s", path, error)
-        return Schedule()
+        logger.warning("Could not read config %s: %s", path, error)
+        return AppConfig()
     if not isinstance(raw, dict):
-        logger.warning("Ignoring invalid schedule config %s", path)
-        return Schedule()
+        logger.warning("Ignoring invalid config %s", path)
+        return AppConfig()
+
+    schedule = Schedule()
     try:
         warning = parse_hhmm(str(raw.get("warning_time", "21:55")))
         shutdown = parse_hhmm(str(raw.get("shutdown_time", "22:00")))
-        return Schedule(warning_time=warning, shutdown_time=shutdown)
+        schedule = Schedule(warning_time=warning, shutdown_time=shutdown)
     except ValueError as error:
         logger.warning("Ignoring invalid schedule config %s: %s", path, error)
-        return Schedule()
+
+    timezone_spec = DEFAULT_TIMEZONE
+    try:
+        timezone_spec = normalize_timezone(str(raw.get("timezone", "local")))
+    except ValueError as error:
+        logger.warning("Ignoring invalid timezone config %s: %s", path, error)
+    return AppConfig(schedule=schedule, timezone=timezone_spec)
 
 
-def save_schedule(data_dir: Path, schedule: Schedule) -> Path:
-    """Atomically write the two local wall-clock times to config.json."""
+def load_schedule(data_dir: Path | None = None) -> Schedule:
+    """Read the saved daily times, falling back to 21:55 / 22:00."""
+
+    return load_config(data_dir).schedule
+
+
+def load_timezone(data_dir: Path | None = None) -> str:
+    return load_config(data_dir).timezone
+
+
+def save_config(data_dir: Path, config: AppConfig) -> Path:
+    """Atomically write times and timezone to config.json."""
 
     path = config_path(data_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     payload = {
-        "warning_time": schedule.warning_time.strftime("%H:%M"),
-        "shutdown_time": schedule.shutdown_time.strftime("%H:%M"),
+        "warning_time": config.schedule.warning_time.strftime("%H:%M"),
+        "shutdown_time": config.schedule.shutdown_time.strftime("%H:%M"),
+        "timezone": config.timezone,
     }
     with temporary.open("w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2)
@@ -124,6 +228,22 @@ def save_schedule(data_dir: Path, schedule: Schedule) -> Path:
         os.fsync(handle.fileno())
     os.replace(temporary, path)
     return path
+
+
+def save_schedule(data_dir: Path, schedule: Schedule) -> Path:
+    """Save new times without changing the configured timezone."""
+
+    current = load_config(data_dir)
+    return save_config(data_dir, AppConfig(schedule=schedule, timezone=current.timezone))
+
+
+def save_timezone(data_dir: Path, timezone_value: str) -> tuple[str, Schedule]:
+    """Save a validated timezone without changing the configured times."""
+
+    current = load_config(data_dir)
+    spec = normalize_timezone(timezone_value)
+    save_config(data_dir, AppConfig(schedule=current.schedule, timezone=spec))
+    return spec, current.schedule
 
 
 @dataclass
@@ -196,12 +316,6 @@ def seconds_until_next_check(
     )
     delay = min((candidate - now).total_seconds() for candidate in candidates)
     return max(0.01, min(delay, max_delay))
-
-
-def local_now() -> datetime:
-    """Current local time as a timezone-aware datetime."""
-
-    return datetime.now().astimezone()
 
 
 def format_clock(value: datetime_time) -> str:
@@ -583,13 +697,13 @@ class BedtimeDaemon:
         state = self.store.load() if self.store is not None else DailyState()
         now = self.clock()
         logger.info(
-            "%s %s started (pid %s); warning %s, shutdown %s, local time %s",
+            "%s %s started (pid %s); warning %s, shutdown %s, time now %s",
             APP_NAME,
             VERSION,
             os.getpid(),
             self.schedule.warning_time.strftime("%H:%M"),
             self.schedule.shutdown_time.strftime("%H:%M"),
-            now.astimezone().strftime("%Y-%m-%d %H:%M:%S %Z%z"),
+            now.strftime("%Y-%m-%d %H:%M:%S %Z%z"),
         )
 
         ticks = 0
@@ -748,13 +862,15 @@ def _duration_text(seconds: float) -> str:
 
 def print_status(data_dir: Path | None = None) -> None:
     data_dir = data_dir or default_data_dir()
-    schedule = load_schedule(data_dir)
-    now = local_now()
+    config = load_config(data_dir)
+    schedule = config.schedule
+    now = local_now(config.timezone)
     state = StateStore(data_dir / "state.json").load()
     upcoming_warning, upcoming_shutdown = next_events(now, state, schedule)
     print(APP_NAME)
     print(f"  Status:       {'running' if is_daemon_running() else 'not running'}")
-    print(f"  Local time:   {now.strftime('%Y-%m-%d %H:%M:%S %Z')}")
+    print(f"  Timezone:     {config.timezone} (now {now.strftime('%Z %z')})")
+    print(f"  Time now:     {now.strftime('%Y-%m-%d %H:%M:%S %Z')}")
     print(
         f"  Daily warning:  {schedule.warning_time.strftime('%H:%M')} "
         f"({format_clock(schedule.warning_time)})"
@@ -817,6 +933,14 @@ def build_parser() -> argparse.ArgumentParser:
             "21:30 22:15); run Set_Schedule.bat to also restart the task"
         ),
     )
+    group.add_argument(
+        "--set-timezone",
+        metavar="ZONE",
+        help=(
+            "save a timezone: local, UTC, a fixed offset like UTC+05:30 or "
+            "UTC-08:00, or an IANA name like Asia/Shanghai or America/New_York"
+        ),
+    )
     parser.add_argument(
         "--show-warning-window",
         type=float,
@@ -830,6 +954,30 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     data_dir = default_data_dir()
+
+    if args.set_timezone is not None:
+        try:
+            timezone_spec, schedule = save_timezone(data_dir, args.set_timezone)
+        except ValueError as error:
+            parser.error(str(error))
+        try:
+            (data_dir / "state.json").unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not clear today's old timezone state")
+        now = local_now(timezone_spec)
+        print(f"Saved timezone: {timezone_spec}")
+        print(f"  Time now: {now.strftime('%Y-%m-%d %H:%M:%S %Z %z')}")
+        print(
+            f"  Daily warning: {format_clock(schedule.warning_time)} "
+            f"({schedule.warning_time.strftime('%H:%M')}), "
+            f"automatic shutdown {format_clock(schedule.shutdown_time)} "
+            f"({schedule.shutdown_time.strftime('%H:%M')})"
+        )
+        print(
+            "Restart Bedtime Guardian to apply it; Set_Timezone.bat does that "
+            "and refreshes the clock for you automatically."
+        )
+        return 0
 
     if args.set_schedule is not None:
         try:
@@ -848,7 +996,8 @@ def main(argv: list[str] | None = None) -> int:
             f"  Warning:  {schedule.warning_time.strftime('%H:%M')} "
             f"({format_clock(schedule.warning_time)})\n"
             f"  Shutdown: {schedule.shutdown_time.strftime('%H:%M')} "
-            f"({format_clock(schedule.shutdown_time)}), automatic"
+            f"({format_clock(schedule.shutdown_time)}), automatic\n"
+            f"  Timezone: {load_timezone(data_dir)}"
         )
         print(
             "Restart Bedtime Guardian to apply it; Set_Schedule.bat does that "
@@ -894,8 +1043,11 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:
         logger.exception("Could not write %s", pid_path)
 
+    config = load_config(data_dir)
+    logger.info("Configured timezone: %s", config.timezone)
     daemon = BedtimeDaemon(
-        schedule=load_schedule(data_dir),
+        schedule=config.schedule,
+        clock=lambda: local_now(config.timezone),
         store=StateStore(data_dir / "state.json"),
         notifier=WindowsNotifier(),
     )
