@@ -10,7 +10,7 @@ At the top of the leap, still balanced in the middle of the card:
 
 ![Sheep leaping over the fence above the footer text](screenshots/preview_sheep_jump.png)
 
-The real 9:55 PM warning (the sheep uses the compact gap so the countdown stays readable):
+The real 9:55 PM warning — the same **enlarged sheep** lives in the gap beside the countdown so the time stays readable:
 
 ![Bedtime warning card with the pointer glow following the mouse](screenshots/bedtime_warning.png)
 
@@ -46,16 +46,18 @@ apps. The native toast is kept in Notification Center as a second reminder.
   the header label and the 10:00 PM clock. Fifteen small four-point stars in
   pastel lavender, icy blue and faint moonlight gold twinkle gently in the open
   field as the countdown/hover frames refresh.
-- **Counting-sheep loop:** in the interactive preview, the fluffy white sheep
-  is enlarged about 1.46x. Its stage starts at the **F** in “Fidget as long as
+- **Counting-sheep loop:** the fluffy white sheep is enlarged about 1.46x on
+  **both** the interactive preview and the real warning card. In the preview,
+  its stage starts at the **F** in “Fidget as long as
   you like” and runs right to just before **Close**. Vertically it sits in the
   middle of the open space between the warning message above and the top of the
   F glyph below, with equal breathing room on both sides, so it never covers
   the lettering. It trots right across a strip of mint-green midnight grass
   with tiny moonlit flowers, leaps over a glowing lavender fence, lands near
   the button, fades, and repeats every 2.4 seconds.
-  On the real warning card and the short timed preview, the sheep uses the
-  compact free gap after the countdown so the time left stays fully readable.
+  On the real warning card and the short timed preview, the same enlarged
+  70-unit-high stage sits in the compact free gap after the countdown so
+  the time left stays fully readable.
   The animation lives on a transparent RGBA strip, runs at about 25 fps while
   the card is open, and updates only that small strip rather than redrawing
   the whole card.

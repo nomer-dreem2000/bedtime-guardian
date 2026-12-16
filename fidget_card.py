@@ -43,8 +43,10 @@ SHEEP_FRAME_MS = 40
 PERSISTENT_PREVIEW_COUNTDOWN = "Fidget as long as you like"
 SHEEP_STRIP_LEFT = 20.0
 SHEEP_ENLARGED_HEIGHT = 70.0
-SHEEP_COMPACT_TOP = 266.0
 SHEEP_STRIP_BOTTOM = 314.0
+# The warning card uses the same enlarged 70-unit stage as the preview, just
+# moved into the compact gap beside the countdown.
+SHEEP_COMPACT_TOP = SHEEP_STRIP_BOTTOM - SHEEP_ENLARGED_HEIGHT
 SHEEP_MIN_WIDTH = 76.0
 
 # A cool night-sky palette: violet fades into icy blue across the card.

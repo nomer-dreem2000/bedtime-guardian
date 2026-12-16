@@ -117,6 +117,17 @@ class FidgetCardRenderingTests(unittest.TestCase):
         assert warning_rect is not None and preview_rect is not None
         self.assertGreater(warning_rect[2] - warning_rect[0], 90.0)
         self.assertGreater(preview_rect[2] - preview_rect[0], 150.0)
+        # Both the real warning card and the interactive preview are enlarged.
+        self.assertAlmostEqual(
+            warning_rect[3] - warning_rect[1],
+            fc.SHEEP_ENLARGED_HEIGHT,
+            places=3,
+        )
+        self.assertAlmostEqual(
+            preview_rect[3] - preview_rect[1],
+            fc.SHEEP_ENLARGED_HEIGHT,
+            places=3,
+        )
         self.assertGreater(warning_rect[0], preview_rect[0] + 100.0)
         self.assertLess(preview_rect[1], warning_rect[1])
         # The preview strip starts at the first letter (the F in "Fidget").

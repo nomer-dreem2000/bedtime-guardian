@@ -88,8 +88,9 @@ the next evening.
 - Hover over the dark card: a violet-to-icy-blue glow eases toward the pointer
   and reveals tiny transparent mosaic buttons that otherwise stay invisible.
 - Click the open sky for a fading ripple.
-- Watch the little white sheep jump over the lavender fence on its grassy
-  meadow between the warning message and the “Fidget as long as you like” line.
+- Watch the enlarged white sheep jump over the lavender fence on its grassy
+  meadow — between the warning message and the “Fidget as long as you like”
+  line in the preview, and in the gap beside the countdown on the real card.
 - The small **Launch_Preview.bat** preview stays open until you close it and
   never schedules a shutdown.
 
