@@ -7,8 +7,6 @@ A small, separate Windows project that by default gives you a **9:55 PM
 warning** and then **automatically shuts down the laptop at 10:00 PM**, every
 day, using local time. You can change either time in one step.
 
-> **No sheeps were harmed in the process!**
-
 ### [Try the full-page Bedtime Guardian site →](https://sites.google.com/view/nomerprojects-bedtimeguardian/full-page-embed)
 
 <https://sites.google.com/view/nomerprojects-bedtimeguardian/full-page-embed>
@@ -68,8 +66,6 @@ apps. The native toast is kept in Notification Center as a second reminder.
   The animation lives on a transparent RGBA strip, runs at about 25 fps while
   the card is open, and updates only that small strip rather than redrawing
   the whole card.
-- **Sleep-clinic disclaimer:** a tiny footnote in the bottom margin of every
-  card reads **“No sheeps were harmed in the process!”**
 - **Smooth corners:** the card has a 27-unit corner radius drawn through a 3x
   supersampled antialiased mask. It is rendered at the real Windows pixel size
   (for example 645 x 420 at 125% scaling) instead of being stretched by the OS,
